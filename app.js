@@ -1,4 +1,4 @@
-// $KYAULabs: app.js kyau@aura.kyaulabs 2026/11/22 -0800 Exp $
+// $KYAULabs: app.js kyau@aura.kyaulabs 2026/11/29 -0800 Exp $
 /* NGEN telemetry dashboard. Adapted from the KYAU Labs Prism dashboard (AGPL-3.0).
    Public GitHub data is untrusted; escape text and sanitize markdown links.
    Snapshot: data/snapshot.json. Missing record feeds remain empty. */
@@ -2123,8 +2123,11 @@ const Roadmap = {
   render(data) {
     const root = Utils.$('#roadmap-content');
     if (!root) return;
-    const milestones = data.milestones;
+    const { milestones, project } = data;
     const current = milestones?.find((milestone) => milestone.number === CURRENT_MILESTONE && milestone.state === 'open');
+    const active = project?.columns.find(({ name }) => name === 'In Progress');
+    const inProgress = new Set(active ? project.items.filter((item) => item.state === 'open' && item.status === active.id)
+      .map((item) => item.milestone) : []);
     root.innerHTML = `
       <div class="roadmap-controls">
         <div class="pkg-tabs roadmap-tabs" role="tablist" aria-label="Roadmap views">
@@ -2136,7 +2139,7 @@ const Roadmap = {
       </div>
       <div class="roadmap-view" id="milestones-view" role="tabpanel" aria-labelledby="milestones-tab"></div>
       <div class="roadmap-view" id="kanban-view" role="tabpanel" aria-labelledby="kanban-tab" hidden></div>`;
-    this.renderMilestones(root.querySelector('#milestones-view'), milestones, current);
+    this.renderMilestones(root.querySelector('#milestones-view'), milestones, current, inProgress);
     this.renderBoard(root, data);
     root.querySelectorAll('[data-view]').forEach((tab) => tab.addEventListener('click', () => this.selectView(root, tab.dataset.view)));
     root.querySelector('.roadmap-tabs').addEventListener('keydown', (event) => {
@@ -2161,7 +2164,7 @@ const Roadmap = {
     return Utils.esc(title).replace(/\/(?=\S)/g, '/<wbr>');
   },
 
-  renderMilestones(pane, milestones, current) {
+  renderMilestones(pane, milestones, current, inProgress) {
     if (!milestones?.length) {
       pane.innerHTML = `<p class="empty-note">${milestones == null ? '// milestone feed unavailable — view milestones on GitHub' : '// no GitHub milestones published'}</p>`;
       return;
@@ -2173,10 +2176,13 @@ const Roadmap = {
       <div class="milestone-rail"><div class="milestone-track" role="tablist" aria-label="Milestones in execution order">
         ${ordered.map((milestone) => {
           const { code, title } = this.markerLabel(milestone);
-          return `<button class="milestone-marker" id="milestone-marker-${milestone.number}" type="button" role="tab" aria-controls="milestone-detail" aria-selected="false" tabindex="-1" aria-label="${code} — ${Utils.esc(title)}${milestone === current ? ', current' : ''}">
+          const [state, status, icon] = milestone.state === 'closed' ? ['complete', 'Complete', UI.ICONS.check]
+            : milestone === current ? ['current', 'Current', UI.ICONS.profile]
+            : inProgress.has(milestone.number) ? ['active', 'In progress', UI.ICONS.play] : [];
+          return `<button class="milestone-marker" id="milestone-marker-${milestone.number}" type="button" role="tab" aria-controls="milestone-detail" aria-selected="false" tabindex="-1" aria-label="${code} — ${Utils.esc(title)}"${status ? ` aria-description="${status}" title="${status}"` : ''}>
             <span class="milestone-label"><strong>${code}</strong><span>${this.wrapTitle(title)}</span></span>
             <span class="milestone-node" aria-hidden="true"></span>
-            ${milestone === current ? `<span class="milestone-beacon" aria-hidden="true">${UI.ICONS.profile} Current</span>` : ''}
+            ${icon ? `<span class="milestone-beacon" data-status="${state}" aria-hidden="true">${icon}</span>` : ''}
           </button>`;
         }).join('')}
       </div></div>

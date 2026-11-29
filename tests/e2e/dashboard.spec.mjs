@@ -1,4 +1,4 @@
-// $KYAULabs: dashboard.spec.mjs kyau@aura.kyaulabs 2026/11/22 -0800 Exp $
+// $KYAULabs: dashboard.spec.mjs kyau@aura.kyaulabs 2026/11/29 -0800 Exp $
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { controlNetwork, releaseCode } from '../network.mjs';
@@ -316,7 +316,9 @@ test('loads objectives only for viewed milestones and preserves real item states
   const card = roadmap.locator('.milestone-card');
   await expect(card.locator('details')).toHaveAttribute('open', '');
   await expect(roadmap.locator('.roadmap-current')).toHaveText('Current C1');
-  await expect(roadmap.getByRole('tab', { name: /C1.*current/i })).toHaveAttribute('aria-selected', 'false');
+  const current = roadmap.getByRole('tab', { name: /^C1 —/ });
+  await expect(current).toHaveAccessibleDescription('Current');
+  await expect(current).toHaveAttribute('aria-selected', 'false');
   await expect(roadmap).not.toContainText(/current focus|viewing |return to current|creator track|engine track|· preview/i);
   await expect(card.locator('.milestone-item-title')).toHaveText([
     'M4-B: Define coordinate frames', 'M4-D: Verify trajectory bounds',
@@ -369,6 +371,35 @@ test('shows keyboard-accessible handoff links at the M6 gates on narrow screens'
   await page.keyboard.press('Tab');
   await expect(links.first()).toBeFocused();
   expect((await links.first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('shows distinct, icon-only milestone statuses while browsing the rail', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await controlNetwork(page, false, 'status-active-dark');
+  await load(page);
+  const rail = page.getByRole('tablist', { name: 'Milestones in execution order' });
+  const current = rail.getByRole('tab', { name: /^C1 —/ });
+  await current.focus();
+  for (const [code, status, glyph] of [['C1', 'Current', 'angles-right'], ['M4', 'In progress', 'play'], ['C2', 'Complete', 'check']]) {
+    const marker = rail.getByRole('tab', { name: new RegExp(`^${code} —`) });
+    await expect(marker).toBeFocused();
+    await expect(marker).toHaveAttribute('aria-selected', 'true');
+    await expect(marker).toHaveAccessibleDescription(status);
+    await expect(marker).toHaveAttribute('title', status);
+    const beacon = marker.locator('.milestone-beacon');
+    await expect(beacon).toHaveText('');
+    const svg = beacon.locator('svg');
+    await expect(svg.locator('use')).toHaveAttribute('href', `vendor/fontawesome-icons.svg#${glyph}`);
+    await expect.poll(() => svg.evaluate((element) => element.getBBox().width)).toBeGreaterThan(0);
+    expect((await svg.boundingBox()).height).toBe(16);
+    await page.keyboard.press('ArrowRight');
+  }
+  const unmarked = rail.getByRole('tab', { name: /^M5 —/ });
+  await expect(unmarked).toBeFocused();
+  await expect(unmarked.locator('.milestone-beacon')).toHaveCount(0);
+  await expect(current).toHaveAccessibleDescription('Current');
+  await expect(current).toHaveAttribute('aria-selected', 'false');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -435,7 +466,7 @@ for (const width of [1920, 390, 320]) {
     const roadmap = page.locator('#milestones');
     const previous = roadmap.getByRole('button', { name: 'Previous milestone' });
     const next = roadmap.getByRole('button', { name: 'Next milestone' });
-    const first = roadmap.getByRole('tab', { name: /C1.*current/i });
+    const first = roadmap.getByRole('tab', { name: /^C1 —/ });
     const last = roadmap.getByRole('tab', { name: /M13/ });
     await expect(previous).toBeDisabled();
     for (const arrow of [previous, next]) {

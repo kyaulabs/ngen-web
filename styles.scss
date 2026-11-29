@@ -1,4 +1,4 @@
-// $KYAULabs: styles.scss kyau@aura.kyaulabs 2026/11/22 -0800 Exp $
+// $KYAULabs: styles.scss kyau@aura.kyaulabs 2026/11/29 -0800 Exp $
 /* NGEN visual system, adapted from the KYAU Labs Prism dashboard (AGPL-3.0).
    Prism palette and component treatment; brand 1.4. The site is dark-only. */
 /* Self-hosted Prism typefaces; preserve the supplied font binaries. */
@@ -1304,7 +1304,7 @@ body.pkg-modal-open { overflow: hidden; }
 .roadmap-current strong { color: var(--cta-yellow); }
 .roadmap-view[hidden] { display: none; }
 
-/* Signal Stems: the current beacon uses the side opposite the milestone label. */
+/* Signal Stems: status beacons sit opposite the milestone label. */
 .milestone-carousel {
   --rail-axis: 7.4rem;
   --node-radius: 0.5rem;
@@ -1404,16 +1404,13 @@ body.pkg-modal-open { overflow: hidden; }
   position: absolute;
   top: var(--lower-label);
   inset-inline: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
+  display: grid;
+  place-items: center;
   block-size: 1rem;
   color: var(--cta-yellow);
-  font: 700 0.6rem var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
+.milestone-beacon[data-status="complete"] { color: var(--ok); }
+.milestone-beacon[data-status="active"] { color: var(--accent); }
 .milestone-beacon .fa-icon { width: 1rem; height: 1rem; }
 .milestone-beacon::before { top: calc(-0.5rem - var(--stem-length)); background: currentColor; opacity: 0.5; }
 .milestone-marker:nth-child(even) .milestone-beacon { top: calc(var(--rail-axis) - var(--node-radius) - var(--stem-length) - 1.5rem); }
