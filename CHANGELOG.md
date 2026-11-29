@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.\
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines
 and [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for versioning adherance.
 
+## [💾](https://github.com/kyaulabs/ngen-web/releases/tag/v0.3.0) [0.3.0](https://github.com/kyaulabs/ngen-web/compare/v0.2.0...v0.3.0) - (2026-11-29)
+
+### 🚀 Features
+
+- [Roadmap] Show milestone status icons on the rail ([1792d3f](https://github.com/kyaulabs/ngen-web/commit/1792d3fb8df72d4cf4ad032dd910ab340a31d7dc))
+- [Roadmap] Integrate milestone status icons (#63) ([025049e](https://github.com/kyaulabs/ngen-web/commit/025049ebf5f7231723439ff9ae1edbf5b72f50ac))
+<!-- Auto-generated on 2026-11-29T15:16:38.387633186-08:00 -->
 ## [💾](https://github.com/kyaulabs/ngen-web/releases/tag/v0.2.0) [0.2.0](https://github.com/kyaulabs/ngen-web/compare/v0.1.17...v0.2.0) - (2026-11-23)
 
 ### 💄 Styling
