@@ -72,7 +72,7 @@
       "readySelector": "body.loaded",
       "captureSelector": "#milestones-view",
       "states": [
-        { "id": "dark", "colorScheme": "dark", "actions": [{ "type": "wait-for-selector", "selector": ".milestone-item-list" }, { "type": "scroll-into-view", "selector": "#milestones-view" }] }
+        { "id": "status-active-dark", "colorScheme": "dark", "actions": [{ "type": "focus", "selector": "#milestone-marker-11" }, { "type": "press", "selector": "#milestone-marker-11", "key": "ArrowRight" }, { "type": "wait-for-selector", "selector": "[data-milestone='1'] .milestone-item-list" }, { "type": "scroll-into-view", "selector": "#milestones-view" }] }
       ]
     },
     {
