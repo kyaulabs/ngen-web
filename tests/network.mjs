@@ -43,13 +43,18 @@ export async function controlNetwork(page, offline = false, reviewState = 'dark'
     let data = [];
     if (url.pathname === '/repos/kyaulabs/ngen') data = snapshot.repo;
     if (url.pathname.endsWith('/milestones')) data = roadmapStatus
-      ? milestones.map((milestone) => milestone.number === 12 ? { ...milestone, state: 'closed', closed_issues: 1 } : milestone)
+      ? milestones.map((milestone) => [1, 2, 11, 12].includes(milestone.number) ? { ...milestone,
+        state: milestone.number === 1 ? 'open' : 'closed', open_issues: 0,
+        closed_issues: Math.max(1, milestone.open_issues + milestone.closed_issues),
+      } : milestone)
       : milestones;
     if (url.pathname === '/orgs/kyaulabs/projectsV2/4') data = { public: true };
     if (url.pathname === '/orgs/kyaulabs/projectsV2/4/fields') data = [{ id: 10, name: 'Status', data_type: 'single_select', options: [{ id: 'todo', name: { raw: 'Todo' } }, { id: 'doing', name: { raw: 'In Progress' } }, { id: 'done', name: { raw: 'Done' } }] }];
     if (url.pathname === '/orgs/kyaulabs/projectsV2/4/items') data = [
-      { number: 12, title: 'M4-B: Define coordinate frames', state: 'open', status: roadmapStatus ? 'doing' : 'todo', milestone: 1 },
-      { number: 55, title: 'C1-D: Build creator workflow', state: 'open', status: 'doing', milestone: 11 },
+      { number: 12, title: 'M4-B: Define coordinate frames', state: roadmapStatus ? 'closed' : 'open', status: roadmapStatus ? 'done' : 'todo', milestone: 1 },
+      roadmapStatus
+        ? { number: 27, title: 'M6-F: Verify the multiplayer test scenario', state: 'open', status: 'doing', milestone: 3 }
+        : { number: 55, title: 'C1-D: Build creator workflow', state: 'open', status: 'doing', milestone: 11 },
       { number: 14, title: 'M4-D: Verify trajectory bounds', state: 'closed', status: 'done', milestone: 1 },
     ].map((row) => ({ id: row.number, content_type: 'Issue', fields: [{ id: 10, value: { id: row.status } }], content: { number: row.number, title: row.title, state: row.state, url: `https://api.github.com/repos/kyaulabs/ngen/issues/${row.number}`, milestone: { number: row.milestone } } }));
     if (url.pathname.endsWith('/languages')) data = { 'C++': 180000, CMake: 18000, Python: 8000 };
@@ -83,8 +88,11 @@ export async function controlNetwork(page, offline = false, reviewState = 'dark'
           { number: 22, title: 'M6-A: Assemble the headless server', state: 'closed' },
           { number: 131, title: 'Start runnable Space MMO development in its own repo', state: 'open' },
         ] : [];
-    if (roadmapStatus && url.pathname.endsWith('/issues') && url.searchParams.get('milestone') === '12') {
-      data = [{ number: 81, title: 'C2-E: Verify the integrated authoring workflow', state: 'closed' }];
+    if (roadmapStatus && url.pathname.endsWith('/issues')) {
+      const number = url.searchParams.get('milestone');
+      if (['1', '11'].includes(number)) data = data.map((row) => ({ ...row, state: 'closed' }));
+      if (number === '2') data = [{ number: 21, title: 'M5-F: Verify an offline progression loop', state: 'closed' }];
+      if (number === '12') data = [{ number: 81, title: 'C2-E: Verify the integrated authoring workflow', state: 'closed' }];
     }
     if (url.pathname.endsWith('/pulls')) data = [{ ...issue, number: 13, state: url.searchParams.get('state'), html_url: `${base}/pull/13`, head: { ref: 'feature' }, base: { ref: 'develop' } }];
     if (reviewState === 'roadmap-empty-dark' && (url.pathname.endsWith('/milestones') || url.pathname === '/orgs/kyaulabs/projectsV2/4/items')) data = [];
