@@ -1,4 +1,4 @@
-// $KYAULabs: roadmap.test.js kyau@aura.kyaulabs 2026/11/29 -0800 Exp $
+// $KYAULabs: roadmap.test.js kyau@aura.kyaulabs 2026/12/01 -0800 Exp $
 import { beforeEach, expect, it, vi } from 'vitest';
 import { API, SNAPSHOT, Roadmap } from '../../app.js';
 
@@ -161,42 +161,64 @@ it('distinguishes unavailable and genuinely empty roadmap feeds', () => {
   expect(document.querySelectorAll('.kanban-card')).toHaveLength(0);
 });
 
-it('shows one expanded quest, initially C1, in the documented execution order without reordering Kanban', async () => {
+it('opens the first unfinished quest when none is active, without reordering the rail or Kanban', async () => {
   document.body.innerHTML = '<div id="roadmap-content"></div>';
-  fetch.mockResolvedValue(response([{ number: 73, title: 'Standalone project workflow', state: 'closed' }]));
+  fetch.mockResolvedValue(response([{ number: 12, title: 'Define coordinate frames', state: 'open' }]));
   const plan = ['C1', 'M4', 'C2', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13'];
   const milestones = ['M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13', 'C1', 'C2', 'Later']
-    .map((code, index) => ({ ...normalized, number: index + 1, title: `${code} — Controlled mission` }));
+    .map((code, index) => ({ ...normalized, number: index + 1, title: `${code} — Controlled mission`, state: code === 'C1' ? 'closed' : 'open' }));
   Roadmap.render({ milestones, project: { columns, items: [] } });
   expect([...document.querySelectorAll('.milestone-marker')].map((tab) => tab.getAttribute('aria-label').split(' — ')[0])).toEqual([...plan, '#13']);
   expect([...document.querySelectorAll('#roadmap-filter option')].slice(1).map((option) => option.textContent)).toEqual(milestones.map(({ title }) => title));
   expect(document.querySelectorAll('.milestone-card')).toHaveLength(1);
-  expect(document.querySelector('.milestone-card h3').textContent).toContain('C1');
+  expect(document.querySelector('.milestone-card h3').textContent).toContain('M4');
+  expect(document.querySelector('#milestone-marker-1').getAttribute('aria-description')).toBeNull();
   expect(document.querySelector('.milestone-card details').open).toBe(true);
-  await vi.waitFor(() => expect(document.querySelector('.milestone-items').textContent).toContain('Standalone project workflow'));
-  expect(new URL(fetch.mock.calls[0][0]).searchParams.get('milestone')).toBe('11');
+  await vi.waitFor(() => expect(document.querySelector('.milestone-items').textContent).toContain('Define coordinate frames'));
+  expect(new URL(fetch.mock.calls[0][0]).searchParams.get('milestone')).toBe('1');
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-it('replaces the quest when browsing without changing Current or accepting stale objectives', async () => {
+it('defaults to the earliest live In Progress milestone rather than a completed or merely open one', async () => {
   document.body.innerHTML = '<div id="roadmap-content"></div>';
-  let finishCurrent;
+  fetch.mockResolvedValue(response([{ number: 23, title: 'M6-B: Replicate an owned session', state: 'open' }]));
+  const milestones = [1, 2, 3, 4, 11].map((number) => ({
+    ...normalized, number, title: `Mission ${number}`, open: number === 1 ? 0 : 1,
+    state: number === 11 ? 'closed' : 'open',
+  }));
+  const items = [4, 11, 1, 3].map((milestone) => ({ id: milestone, kind: 'issue', number: milestone,
+    title: `Objective ${milestone}`, state: 'open', milestone, status: 'doing' }));
+  Roadmap.render({ milestones, project: { columns, items } });
+  const selected = document.querySelector('.milestone-marker[aria-selected=true]');
+  expect(selected.id).toBe('milestone-marker-3');
+  expect(selected.tabIndex).toBe(0);
+  expect(document.querySelector('.milestone-card details').open).toBe(true);
+  await vi.waitFor(() => expect(document.querySelector('.milestone-items').textContent).toContain('Replicate an owned session'));
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(new URL(fetch.mock.calls[0][0]).searchParams.get('milestone')).toBe('3');
+});
+
+it('replaces the quest when browsing without changing board status or accepting stale objectives', async () => {
+  document.body.innerHTML = '<div id="roadmap-content"></div>';
+  let finishC1;
   fetch.mockImplementation((url) => new URL(url).searchParams.get('milestone') === '11'
-    ? new Promise((resolve) => { finishCurrent = resolve; })
+    ? new Promise((resolve) => { finishC1 = resolve; })
     : Promise.resolve(response([{ number: 12, title: 'Define coordinate frames', state: 'open' }])));
-  Roadmap.render({ milestones: [normalized, { ...normalized, number: 11, title: 'C1 — Creator SDK/toolchain' }], project: null });
-  await vi.waitFor(() => expect(finishCurrent).toBeTypeOf('function'));
+  Roadmap.render({
+    milestones: [normalized, { ...normalized, number: 11, title: 'C1 — Creator SDK/toolchain' }],
+    project: { columns, items: [{ id: 55, kind: 'issue', number: 55, title: 'Creator workflow', state: 'open', milestone: 11, status: 'doing' }] },
+  });
+  await vi.waitFor(() => expect(finishC1).toBeTypeOf('function'));
   document.querySelector('.milestone-card details').open = false;
   document.querySelector('#milestone-marker-1').click();
   expect(document.querySelectorAll('.milestone-card')).toHaveLength(1);
   expect(document.querySelector('.milestone-card').dataset.milestone).toBe('1');
   expect(document.querySelector('.milestone-card details').open).toBe(true);
-  expect(document.querySelector('.roadmap-current').textContent).toBe('Current C1');
-  const current = document.querySelector('#milestone-marker-11[aria-selected=false]');
-  expect(current.getAttribute('aria-description')).toBe('Current');
-  expect(current.querySelector('.milestone-beacon').textContent.trim()).toBe('');
+  const c1 = document.querySelector('#milestone-marker-11[aria-selected=false]');
+  expect(c1.getAttribute('aria-description')).toBe('In progress');
+  expect(c1.querySelector('.milestone-beacon').textContent.trim()).toBe('');
   expect(document.querySelector('#milestone-detail').getAttribute('aria-labelledby')).toBe('milestone-marker-1');
-  finishCurrent(response([{ number: 73, title: 'Stale creator objective', state: 'open' }]));
+  finishC1(response([{ number: 73, title: 'Stale creator objective', state: 'open' }]));
   await vi.waitFor(() => expect(document.querySelector('.milestone-items').textContent).toContain('Define coordinate frames'));
   expect(document.body.textContent).not.toContain('Stale creator objective');
   const details = document.querySelector('.milestone-card details');
@@ -206,20 +228,29 @@ it('replaces the quest when browsing without changing Current or accepting stale
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it('marks a closed C1 complete, not Current, even without the board feed', () => {
+it('checks closed milestones and milestones with all objectives closed, but not empty open ones', () => {
   document.body.innerHTML = '<div id="roadmap-content"></div>';
-  Roadmap.render({ milestones: [{ ...normalized, open: 0 }], project: null });
-  // Closing every objective does not close the milestone itself.
-  expect(document.querySelector('.roadmap-current, .milestone-beacon')).toBeNull();
-  Roadmap.render({ milestones: [{ ...normalized, number: 11, title: 'C1 — Creator SDK/toolchain', state: 'closed' }], project: null });
-  expect(document.querySelector('.roadmap-current')).toBeNull();
-  const marker = document.querySelector('#milestone-marker-11');
-  expect(marker.getAttribute('aria-description')).toBe('Complete');
-  expect(marker.querySelector('.milestone-beacon use')?.getAttribute('href')).toMatch(/#check$/);
-  expect(document.querySelector('.milestone-card .tag').textContent).toBe('Closed');
+  Roadmap.render({ milestones: [
+    { ...normalized, open: 0, closed: 7 },
+    { ...normalized, number: 2, title: 'M5 — Empty', open: 0, closed: 0 },
+    { ...normalized, number: 11, title: 'C1 — Creator SDK/toolchain', state: 'closed' },
+  ], project: null });
+  const m4 = document.querySelector('#milestone-marker-1');
+  expect(m4.getAttribute('aria-description')).toBe('All objectives closed');
+  expect(m4.querySelector('use')?.getAttribute('href')).toMatch(/#check$/);
+  const m5 = document.querySelector('#milestone-marker-2');
+  expect(m5.getAttribute('aria-description')).toBeNull();
+  expect(m5.getAttribute('aria-selected')).toBe('true');
+  expect(m5.querySelector('use')).toBeNull();
+  const c1 = document.querySelector('#milestone-marker-11');
+  expect(c1.getAttribute('aria-description')).toBe('Complete');
+  expect(c1.querySelector('use')?.getAttribute('href')).toMatch(/#check$/);
+  m4.click();
+  expect(document.querySelector('.milestone-card .tag').textContent).toBe('Open');
+  expect(document.querySelector('.milestone-progress-label').textContent).toContain('7 of 7 items closed');
 });
 
-it('marks only open milestones with open In Progress cards, without replacing Current or Complete', () => {
+it('marks only unfinished milestones with open In Progress cards', () => {
   document.body.innerHTML = '<div id="roadmap-content"></div>';
   const milestones = [1, 2, 3, 4, 5, 11, 12].map((number) => ({
     ...normalized, number, title: `Milestone ${number}`, state: number === 12 ? 'closed' : 'open',
@@ -235,7 +266,7 @@ it('marks only open milestones with open In Progress cards, without replacing Cu
     expect(status(number)).toBeNull();
     expect(icon(number)).toBeUndefined();
   }
-  expect(icon(11)).toMatch(/#angles-right$/);
+  expect(icon(11)).toMatch(/#play$/);
   expect(status(12)).toBe('Complete');
   Roadmap.render({ milestones, project: { columns: columns.filter(({ name }) => name !== 'In Progress'), items } });
   expect(status(1)).toBeNull();

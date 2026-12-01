@@ -1,4 +1,4 @@
-// $KYAULabs: dashboard.spec.mjs kyau@aura.kyaulabs 2026/11/29 -0800 Exp $
+// $KYAULabs: dashboard.spec.mjs kyau@aura.kyaulabs 2026/12/01 -0800 Exp $
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { controlNetwork, releaseCode } from '../network.mjs';
@@ -289,7 +289,7 @@ test('shows a real-count quest log between Branches and Releases', async ({ page
   await expect(roadmap.locator('.milestone-card')).toHaveCount(1);
   const first = roadmap.locator('.milestone-card');
   await expect(first).toContainText('C1 — Creator SDK/toolchain');
-  await expect(roadmap.locator('.roadmap-current')).toHaveText('Current C1');
+  await expect(roadmap.getByRole('tab', { name: /^C1 —/ })).toHaveAccessibleDescription('In progress');
   await expect(first.locator('details')).toHaveAttribute('open', '');
   await expect(first).toContainText('1 of 2 items closed');
   await expect(first.getByRole('progressbar')).toHaveAttribute('value', '1');
@@ -315,10 +315,9 @@ test('loads objectives only for viewed milestones and preserves real item states
   await roadmap.getByRole('button', { name: 'Next milestone' }).click();
   const card = roadmap.locator('.milestone-card');
   await expect(card.locator('details')).toHaveAttribute('open', '');
-  await expect(roadmap.locator('.roadmap-current')).toHaveText('Current C1');
-  const current = roadmap.getByRole('tab', { name: /^C1 —/ });
-  await expect(current).toHaveAccessibleDescription('Current');
-  await expect(current).toHaveAttribute('aria-selected', 'false');
+  const c1 = roadmap.getByRole('tab', { name: /^C1 —/ });
+  await expect(c1).toHaveAccessibleDescription('In progress');
+  await expect(c1).toHaveAttribute('aria-selected', 'false');
   await expect(roadmap).not.toContainText(/current focus|viewing |return to current|creator track|engine track|· preview/i);
   await expect(card.locator('.milestone-item-title')).toHaveText([
     'M4-B: Define coordinate frames', 'M4-D: Verify trajectory bounds',
@@ -374,36 +373,48 @@ test('shows keyboard-accessible handoff links at the M6 gates on narrow screens'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('shows distinct, icon-only milestone statuses while browsing the rail', async ({ page }) => {
+test('starts on M6 in view without stealing focus and centers completion checks on the rail', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await controlNetwork(page, false, 'status-active-dark');
   await load(page);
   const rail = page.getByRole('tablist', { name: 'Milestones in execution order' });
-  const current = rail.getByRole('tab', { name: /^C1 —/ });
-  await current.focus();
-  for (const [code, status, glyph] of [['C1', 'Current', 'angles-right'], ['M4', 'In progress', 'play'], ['C2', 'Complete', 'check']]) {
+  const m6 = rail.getByRole('tab', { name: /^M6 —/ });
+  await expect(m6).toHaveAttribute('aria-selected', 'true');
+  await expect(m6).toHaveAccessibleDescription('In progress');
+  await expect(m6.locator('.milestone-beacon use')).toHaveAttribute('href', 'vendor/fontawesome-icons.svg#play');
+  await expect(m6).not.toBeFocused();
+  await expect(page.locator('.milestone-card h3')).toHaveText('M6 — Authoritative multiplayer');
+  await expect.poll(() => m6.evaluate((marker) => {
+    const bounds = marker.getBoundingClientRect();
+    const track = marker.closest('.milestone-rail').getBoundingClientRect();
+    return bounds.left >= track.left - 1 && bounds.right <= track.right + 1;
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await m6.focus();
+  for (const [code, status] of [['M5', 'Complete'], ['C2', 'Complete'], ['M4', 'All objectives closed'], ['C1', 'Complete']]) {
+    await page.keyboard.press('ArrowLeft');
     const marker = rail.getByRole('tab', { name: new RegExp(`^${code} —`) });
     await expect(marker).toBeFocused();
-    await expect(marker).toHaveAttribute('aria-selected', 'true');
     await expect(marker).toHaveAccessibleDescription(status);
     await expect(marker).toHaveAttribute('title', status);
-    const beacon = marker.locator('.milestone-beacon');
-    await expect(beacon).toHaveText('');
-    const svg = beacon.locator('svg');
-    await expect(svg.locator('use')).toHaveAttribute('href', `vendor/fontawesome-icons.svg#${glyph}`);
-    await expect.poll(() => svg.evaluate((element) => element.getBBox().width)).toBeGreaterThan(0);
-    expect((await svg.boundingBox()).height).toBe(16);
-    await page.keyboard.press('ArrowRight');
+    const check = marker.locator('.milestone-node svg');
+    await expect(check.locator('use')).toHaveAttribute('href', 'vendor/fontawesome-icons.svg#check');
+    await expect.poll(() => check.evaluate((element) => element.getBBox().width)).toBeGreaterThan(0);
+    await expect(check).toHaveCSS('color', 'rgb(52, 211, 153)');
+    await expect(marker.locator('.milestone-beacon')).toHaveCount(0);
+    expect(await check.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const track = element.closest('.milestone-track');
+      const line = getComputedStyle(track, '::before');
+      const railY = track.getBoundingClientRect().top + parseFloat(line.insetBlockStart) + parseFloat(line.height) / 2;
+      return Math.abs(box.top + box.height / 2 - railY) <= 1;
+    })).toBe(true);
   }
-  const unmarked = rail.getByRole('tab', { name: /^M5 —/ });
-  await expect(unmarked).toBeFocused();
-  await expect(unmarked.locator('.milestone-beacon')).toHaveCount(0);
-  await expect(current).toHaveAccessibleDescription('Current');
-  await expect(current).toHaveAttribute('aria-selected', 'false');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(m6).toHaveAccessibleDescription('In progress');
+  await expect(m6).toHaveAttribute('aria-selected', 'false');
 });
 
-test('places Current opposite its milestone label with a stem and spaces View project', async ({ page }) => {
+test('places the In Progress icon opposite its milestone label and spaces View project', async ({ page }) => {
   await load(page);
   const roadmap = page.locator('#milestones');
   const project = roadmap.getByRole('link', { name: 'View project' });
@@ -423,14 +434,14 @@ test('places Current opposite its milestone label with a stem and spaces View pr
     return {
       titleAbove: title.bottom < node.top,
       titleBelow: title.top > node.bottom,
-      currentAbove: tag.bottom < node.top && Math.abs(stemBottom - node.top) <= 1 && stemTop > tag.bottom,
-      currentBelow: tag.top > node.bottom && Math.abs(stemTop - node.bottom) <= 1 && stemBottom < tag.top,
+      statusAbove: tag.bottom < node.top && Math.abs(stemBottom - node.top) <= 1 && stemTop > tag.bottom,
+      statusBelow: tag.top > node.bottom && Math.abs(stemTop - node.bottom) <= 1 && stemBottom < tag.top,
     };
   });
-  expect(await placement()).toMatchObject({ titleAbove: true, currentBelow: true });
-  // Exercise the other parity without changing which milestone the site configures as Current.
+  expect(await placement()).toMatchObject({ titleAbove: true, statusBelow: true });
+  // Exercise the other parity with the same active milestone.
   await beacon.evaluate((label) => label.parentElement.nextElementSibling.after(label.parentElement));
-  expect(await placement()).toMatchObject({ titleBelow: true, currentAbove: true });
+  expect(await placement()).toMatchObject({ titleBelow: true, statusAbove: true });
 });
 
 test('shows actual Kanban columns, filters by milestone and supports keyboard tabs', async ({ page }) => {
@@ -515,7 +526,7 @@ for (const width of [1920, 390, 320]) {
       return range.getClientRects().length;
     })).toBe(1);
     await roadmap.getByRole('tab', { name: 'Kanban', exact: true }).click();
-    await expect(roadmap.locator('.roadmap-current')).toBeHidden();
+    await expect(roadmap.locator('#milestones-view')).toBeHidden();
     await expect(roadmap.locator('.kanban-card')).toHaveCount(3);
     for (const card of await roadmap.locator('.kanban-card').all()) {
       const bounds = await card.boundingBox();

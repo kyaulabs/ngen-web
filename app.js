@@ -1,4 +1,4 @@
-// $KYAULabs: app.js kyau@aura.kyaulabs 2026/11/29 -0800 Exp $
+// $KYAULabs: app.js kyau@aura.kyaulabs 2026/12/01 -0800 Exp $
 /* NGEN telemetry dashboard. Adapted from the KYAU Labs Prism dashboard (AGPL-3.0).
    Public GitHub data is untrusted; escape text and sanitize markdown links.
    Snapshot: data/snapshot.json. Missing record feeds remain empty. */
@@ -2108,7 +2108,6 @@ const UI = {
  * ------------------------------------------------------------------------- */
 // First appearances in the engine's execution-order.md, keyed by GitHub milestone number.
 const MILESTONE_ORDER = new Map([11, 1, 12, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number, index) => [number, index]));
-const CURRENT_MILESTONE = 11; // C1, explicitly chosen for the website, not inferred from project status.
 
 // Space MMO handoff gates in the engine's execution-order.md (PR #136).
 // Only show gates whose GitHub issues are in the viewed milestone's live feed.
@@ -2124,7 +2123,6 @@ const Roadmap = {
     const root = Utils.$('#roadmap-content');
     if (!root) return;
     const { milestones, project } = data;
-    const current = milestones?.find((milestone) => milestone.number === CURRENT_MILESTONE && milestone.state === 'open');
     const active = project?.columns.find(({ name }) => name === 'In Progress');
     const inProgress = new Set(active ? project.items.filter((item) => item.state === 'open' && item.status === active.id)
       .map((item) => item.milestone) : []);
@@ -2134,12 +2132,11 @@ const Roadmap = {
           <button class="pkg-tab" type="button" role="tab" id="kanban-tab" aria-controls="kanban-view" aria-selected="false" tabindex="-1" data-view="kanban">Kanban</button>
           <button class="pkg-tab active" type="button" role="tab" id="milestones-tab" aria-controls="milestones-view" aria-selected="true" data-view="milestones">Milestones</button>
         </div>
-        ${current ? `<span class="roadmap-current">Current <strong>${this.markerLabel(current).code}</strong></span>` : ''}
         <a class="pkg-cta" href="https://github.com/orgs/${CONFIG.owner}/projects/${CONFIG.roadmapProject}/views/3" target="_blank" rel="noopener">View project ${UI.ICONS.external}</a>
       </div>
       <div class="roadmap-view" id="milestones-view" role="tabpanel" aria-labelledby="milestones-tab"></div>
       <div class="roadmap-view" id="kanban-view" role="tabpanel" aria-labelledby="kanban-tab" hidden></div>`;
-    this.renderMilestones(root.querySelector('#milestones-view'), milestones, current, inProgress);
+    this.renderMilestones(root.querySelector('#milestones-view'), milestones, inProgress);
     this.renderBoard(root, data);
     root.querySelectorAll('[data-view]').forEach((tab) => tab.addEventListener('click', () => this.selectView(root, tab.dataset.view)));
     root.querySelector('.roadmap-tabs').addEventListener('keydown', (event) => {
@@ -2164,25 +2161,27 @@ const Roadmap = {
     return Utils.esc(title).replace(/\/(?=\S)/g, '/<wbr>');
   },
 
-  renderMilestones(pane, milestones, current, inProgress) {
+  renderMilestones(pane, milestones, inProgress) {
     if (!milestones?.length) {
       pane.innerHTML = `<p class="empty-note">${milestones == null ? '// milestone feed unavailable — view milestones on GitHub' : '// no GitHub milestones published'}</p>`;
       return;
     }
     const rank = (milestone) => MILESTONE_ORDER.get(milestone.number) ?? MILESTONE_ORDER.size;
     const ordered = milestones.toSorted((a, b) => rank(a) - rank(b) || a.number - b.number);
+    const completed = (milestone) => milestone.state === 'closed' || (milestone.open === 0 && milestone.closed > 0);
+    const active = (milestone) => !completed(milestone) && inProgress.has(milestone.number);
     pane.innerHTML = `<div class="milestone-carousel">
       <button class="milestone-arrow milestone-prev" type="button" aria-label="Previous milestone">${UI.ICONS.chevron}</button>
       <div class="milestone-rail"><div class="milestone-track" role="tablist" aria-label="Milestones in execution order">
         ${ordered.map((milestone) => {
           const { code, title } = this.markerLabel(milestone);
-          const [state, status, icon] = milestone.state === 'closed' ? ['complete', 'Complete', UI.ICONS.check]
-            : milestone === current ? ['current', 'Current', UI.ICONS.profile]
-            : inProgress.has(milestone.number) ? ['active', 'In progress', UI.ICONS.play] : [];
+          const complete = completed(milestone);
+          const running = active(milestone);
+          const status = complete ? (milestone.state === 'closed' ? 'Complete' : 'All objectives closed') : running ? 'In progress' : '';
           return `<button class="milestone-marker" id="milestone-marker-${milestone.number}" type="button" role="tab" aria-controls="milestone-detail" aria-selected="false" tabindex="-1" aria-label="${code} — ${Utils.esc(title)}"${status ? ` aria-description="${status}" title="${status}"` : ''}>
             <span class="milestone-label"><strong>${code}</strong><span>${this.wrapTitle(title)}</span></span>
-            <span class="milestone-node" aria-hidden="true"></span>
-            ${icon ? `<span class="milestone-beacon" data-status="${state}" aria-hidden="true">${icon}</span>` : ''}
+            <span class="milestone-node${complete ? ' milestone-node-complete' : ''}" aria-hidden="true">${complete ? UI.ICONS.check : ''}</span>
+            ${running ? `<span class="milestone-beacon" aria-hidden="true">${UI.ICONS.play}</span>` : ''}
           </button>`;
         }).join('')}
       </div></div>
@@ -2215,8 +2214,11 @@ const Roadmap = {
       previous.disabled = index === 0;
       next.disabled = index === markers.length - 1;
       if (focus || (focused === previous && previous.disabled) || (focused === next && next.disabled)) marker.focus({ preventScroll: true });
-      if (prior) rail.scrollTo?.({ left: marker.offsetLeft + (marker.offsetWidth - rail.clientWidth) / 2,
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      const left = marker.offsetLeft, width = rail.clientWidth;
+      if (prior || left < rail.scrollLeft || left + marker.offsetWidth > rail.scrollLeft + width) {
+        rail.scrollTo?.({ left: left + (marker.offsetWidth - width) / 2,
+          behavior: !prior || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      }
     };
     markers.forEach((marker, index) => marker.addEventListener('click', () => select(index)));
     rail.addEventListener('keydown', (event) => {
@@ -2227,7 +2229,8 @@ const Roadmap = {
     });
     previous.addEventListener('click', () => select(selected - 1));
     next.addEventListener('click', () => select(selected + 1));
-    select(Math.max(0, ordered.indexOf(current)));
+    const initial = ordered.find(active) ?? ordered.find((milestone) => !completed(milestone)) ?? ordered[0];
+    select(ordered.indexOf(initial));
   },
 
   renderMilestoneCard(pane, milestone) {
@@ -2253,8 +2256,6 @@ const Roadmap = {
 
   selectView(root, view) {
     if (!['milestones', 'kanban'].includes(view)) return;
-    const current = root.querySelector('.roadmap-current');
-    if (current) current.hidden = view !== 'milestones';
     root.querySelectorAll('[data-view]').forEach((tab) => {
       const selected = tab.dataset.view === view;
       tab.classList.toggle('active', selected);
